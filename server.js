@@ -1,0 +1,466 @@
+const express = require('express');
+// const multer = require('multer');
+const PDFDocument = require('pdfkit');
+const sharp = require('sharp');
+const fs = require('fs');
+const path = require('path');
+const { PDFDocument: PDFLibDocument, rgb } = require('pdf-lib');
+const { createWorker } = require('tesseract.js');
+const session = require('express-session');
+
+const app = express();
+const port = 3001;
+
+// Admin configuration
+const ADMIN_PASSWORD = 'admin123'; // Change this in production
+// const USERS_DATA_FILE = path.join(__dirname, 'users.json');
+
+// Set up multer for file uploads (DISABLED for Vercel)
+// const upload = multer({ dest: 'uploads/' });
+
+// Ensure uploads directory exists (DISABLED for Vercel)
+// if (!fs.existsSync('uploads')) {
+//     fs.mkdirSync('uploads');
+// }
+
+// Initialize users data file if it doesn't exist (DISABLED for Vercel)
+// if (!fs.existsSync(USERS_DATA_FILE)) {
+//     fs.writeFileSync(USERS_DATA_FILE, JSON.stringify([], null, 2));
+// }
+
+// Middleware
+app.use(express.static('public'));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Session middleware for admin authentication
+app.use(session({
+    secret: 'pdf-tools-admin-secret',
+    resave: false,
+    saveUninitialized: false,
+    cookie: { secure: false } // Set to true in production with HTTPS
+}));
+
+// Admin authentication middleware
+function requireAdmin(req, res, next) {
+    if (req.session.isAdmin) {
+        return next();
+    }
+    res.redirect('/admin/login');
+}
+
+app.get('/', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+// 1. Images to PDF (DISABLED for Vercel)
+// app.post('/convert', upload.array('images'), async (req, res) => {
+//     if (!req.files || req.files.length === 0) {
+//         return res.status(400).send('No images uploaded.');
+//     }
+
+//     const doc = new PDFDocument();
+//     const pdfPath = path.join(__dirname, 'output.pdf');
+//     const stream = fs.createWriteStream(pdfPath);
+//     doc.pipe(stream);
+
+//     for (const file of req.files) {
+//         try {
+//             const imageBuffer = await sharp(file.path).png().toBuffer();
+//             doc.addPage().image(imageBuffer, 0, 0, { width: 600 });
+//         } catch (error) {
+//             console.error('Error processing image:', error);
+//         } finally {
+//             fs.unlinkSync(file.path);
+//         }
+//     }
+
+//     doc.end();
+
+//     stream.on('finish', () => {
+//         res.download(pdfPath, 'converted.pdf', (err) => {
+//             if (err) {
+//                 console.error('Error sending PDF:', err);
+//             }
+//             fs.unlinkSync(pdfPath);
+//         });
+//     });
+// });
+
+// Mock response for disabled route
+app.post('/convert', (req, res) => {
+    res.status(503).send('File upload disabled on Vercel. Use local deployment for full functionality.');
+});
+
+// 2. PDF to Images (DISABLED for Vercel)
+// app.post('/pdf-to-images', upload.single('pdf'), async (req, res) => {
+//     if (!req.file) {
+//         return res.status(400).send('No PDF uploaded.');
+//     }
+
+//     try {
+//         const pdfBytes = fs.readFileSync(req.file.path);
+//         const pdfDoc = await PDFLibDocument.load(pdfBytes);
+//         const pages = pdfDoc.getPages();
+//         const images = [];
+
+//         for (let i = 0; i < pages.length; i++) {
+//             const page = pages[i];
+//             const { width, height } = page.getSize();
+//             const imageBytes = await page.doc.saveAsBase64({ dataUri: true });
+//             images.push(imageBytes);
+//         }
+
+//         fs.unlinkSync(req.file.path);
+//         res.json({ images });
+//     } catch (error) {
+//         console.error('Error converting PDF to images:', error);
+//         res.status(500).send('Error processing PDF.');
+//     }
+// });
+
+// Mock response for disabled route
+app.post('/pdf-to-images', (req, res) => {
+    res.status(503).send('File upload disabled on Vercel. Use local deployment for full functionality.');
+});
+
+// 3. Merge PDFs (DISABLED for Vercel)
+// app.post('/merge-pdfs', upload.array('pdfs'), async (req, res) => {
+//     if (!req.files || req.files.length < 2) {
+//         return res.status(400).send('Upload at least 2 PDFs.');
+//     }
+
+//     try {
+//         const mergedPdf = await PDFLibDocument.create();
+
+//         for (const file of req.files) {
+//             const pdfBytes = fs.readFileSync(file.path);
+//             const pdf = await PDFLibDocument.load(pdfBytes);
+//             const pages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
+//             pages.forEach(page => mergedPdf.addPage(page));
+//             fs.unlinkSync(file.path);
+//         }
+
+//         const pdfBytes = await mergedPdf.save();
+//         const outputPath = path.join(__dirname, 'merged.pdf');
+//         fs.writeFileSync(outputPath, pdfBytes);
+//         res.download(outputPath, 'merged.pdf', () => fs.unlinkSync(outputPath));
+//     } catch (error) {
+//         console.error('Error merging PDFs:', error);
+//         res.status(500).send('Error merging PDFs.');
+//     }
+// });
+
+// Mock response for disabled route
+app.post('/merge-pdfs', (req, res) => {
+    res.status(503).send('File upload disabled on Vercel. Use local deployment for full functionality.');
+});
+
+// 4. Split PDF (DISABLED for Vercel)
+// app.post('/split-pdf', upload.single('pdf'), async (req, res) => {
+//     if (!req.file) {
+//         return res.status(400).send('No PDF uploaded.');
+//     }
+
+//     try {
+//         const pdfBytes = fs.readFileSync(req.file.path);
+//         const pdfDoc = await PDFLibDocument.load(pdfBytes);
+//         const pages = pdfDoc.getPages();
+//         const splitPdfs = [];
+
+//         for (let i = 0; i < pages.length; i++) {
+//             const newPdf = await PDFLibDocument.create();
+//             const [page] = await newPdf.copyPages(pdfDoc, [i]);
+//             newPdf.addPage(page);
+//             const bytes = await newPdf.save();
+//             splitPdfs.push(bytes);
+//         }
+
+//         fs.unlinkSync(req.file.path);
+//         res.json({ pdfs: splitPdfs });
+//     } catch (error) {
+//         console.error('Error splitting PDF:', error);
+//         res.status(500).send('Error splitting PDF.');
+//     }
+// });
+
+// Mock response for disabled route
+app.post('/split-pdf', (req, res) => {
+    res.status(503).send('File upload disabled on Vercel. Use local deployment for full functionality.');
+});
+
+// 5. Compress PDF (DISABLED for Vercel)
+// app.post('/compress-pdf', upload.single('pdf'), async (req, res) => {
+//     if (!req.file) {
+//         return res.status(400).send('No PDF uploaded.');
+//     }
+
+//     try {
+//         const pdfBytes = fs.readFileSync(req.file.path);
+//         const pdfDoc = await PDFLibDocument.load(pdfBytes);
+//         const compressedBytes = await pdfDoc.save({ useObjectStreams: false });
+//         const outputPath = path.join(__dirname, 'compressed.pdf');
+//         fs.writeFileSync(outputPath, compressedBytes);
+//         fs.unlinkSync(req.file.path);
+//         res.download(outputPath, 'compressed.pdf', () => fs.unlinkSync(outputPath));
+//     } catch (error) {
+//         console.error('Error compressing PDF:', error);
+//         res.status(500).send('Error compressing PDF.');
+//     }
+// });
+
+// Mock response for disabled route
+app.post('/compress-pdf', (req, res) => {
+    res.status(503).send('File upload disabled on Vercel. Use local deployment for full functionality.');
+});
+
+// 6. Add Watermark (DISABLED for Vercel)
+// app.post('/add-watermark', upload.single('pdf'), async (req, res) => {
+//     if (!req.file) {
+//         return res.status(400).send('No PDF uploaded.');
+//     }
+
+//     const watermarkText = req.body.watermark || 'Watermark';
+
+//     try {
+//         const pdfBytes = fs.readFileSync(req.file.path);
+//         const pdfDoc = await PDFLibDocument.load(pdfBytes);
+//         const pages = pdfDoc.getPages();
+
+//         for (const page of pages) {
+//             const { width, height } = page.getSize();
+//             page.drawText(watermarkText, {
+//                 x: width / 2 - 50,
+//                 y: height / 2,
+//                 size: 50,
+//                 color: rgb(0.5, 0.5, 0.5),
+//                 opacity: 0.5,
+//             });
+//         }
+
+//         const watermarkedBytes = await pdfDoc.save();
+//         const outputPath = path.join(__dirname, 'watermarked.pdf');
+//         fs.writeFileSync(outputPath, watermarkedBytes);
+//         fs.unlinkSync(req.file.path);
+//         res.download(outputPath, 'watermarked.pdf', () => fs.unlinkSync(outputPath));
+//     } catch (error) {
+//         console.error('Error adding watermark:', error);
+//         res.status(500).send('Error adding watermark.');
+//     }
+// });
+
+// Mock response for disabled route
+app.post('/add-watermark', (req, res) => {
+    res.status(503).send('File upload disabled on Vercel. Use local deployment for full functionality.');
+});
+
+// 7. Password Protect PDF (DISABLED for Vercel)
+// app.post('/protect-pdf', upload.single('pdf'), async (req, res) => {
+//     if (!req.file) {
+//         return res.status(400).send('No PDF uploaded.');
+//     }
+
+//     const password = req.body.password || 'password';
+
+//     try {
+//         const pdfBytes = fs.readFileSync(req.file.path);
+//         const pdfDoc = await PDFLibDocument.load(pdfBytes);
+//         const protectedBytes = await pdfDoc.save({ userPassword: password });
+//         const outputPath = path.join(__dirname, 'protected.pdf');
+//         fs.writeFileSync(outputPath, protectedBytes);
+//         fs.unlinkSync(req.file.path);
+//         res.download(outputPath, 'protected.pdf', () => fs.unlinkSync(outputPath));
+//     } catch (error) {
+//         console.error('Error protecting PDF:', error);
+//         res.status(500).send('Error protecting PDF.');
+//     }
+// });
+
+// Mock response for disabled route
+app.post('/protect-pdf', (req, res) => {
+    res.status(503).send('File upload disabled on Vercel. Use local deployment for full functionality.');
+});
+
+// 8. OCR for Images to PDF (add text layer) (DISABLED for Vercel)
+// app.post('/convert-with-ocr', upload.array('images'), async (req, res) => {
+//     if (!req.files || req.files.length === 0) {
+//         return res.status(400).send('No images uploaded.');
+//     }
+
+//     const worker = await createWorker('eng');
+//     const doc = new PDFDocument();
+//     const pdfPath = path.join(__dirname, 'ocr.pdf');
+//     const stream = fs.createWriteStream(pdfPath);
+//     doc.pipe(stream);
+
+//     for (const file of req.files) {
+//         try {
+//             const imageBuffer = await sharp(file.path).png().toBuffer();
+//             const { data: { text } } = await worker.recognize(file.path);
+//             doc.addPage().image(imageBuffer, 0, 0, { width: 600 });
+//             doc.text(text, 50, 50);
+//         } catch (error) {
+//             console.error('Error processing image with OCR:', error);
+//         } finally {
+//             fs.unlinkSync(file.path);
+//         }
+//     }
+
+//     await worker.terminate();
+//     doc.end();
+
+//     stream.on('finish', () => {
+//         res.download(pdfPath, 'ocr.pdf', (err) => {
+//             if (err) {
+//                 console.error('Error sending PDF:', err);
+//             }
+//             fs.unlinkSync(pdfPath);
+//         });
+//     });
+// });
+
+// Mock response for disabled route
+app.post('/convert-with-ocr', (req, res) => {
+    res.status(503).send('File upload disabled on Vercel. Use local deployment for full functionality.');
+});
+
+// Admin Routes
+app.get('/admin/login', (req, res) => {
+    if (req.session.isAdmin) {
+        return res.redirect('/admin');
+    }
+    res.sendFile(path.join(__dirname, 'public', 'admin-login.html'));
+});
+
+app.post('/admin/login', (req, res) => {
+    const { password } = req.body;
+    if (password === ADMIN_PASSWORD) {
+        req.session.isAdmin = true;
+        res.redirect('/admin');
+    } else {
+        res.send(`
+            <script>
+                alert('Invalid password!');
+                window.location.href = '/admin/login';
+            </script>
+        `);
+    }
+});
+
+app.get('/admin/logout', (req, res) => {
+    req.session.destroy();
+    res.redirect('/admin/login');
+});
+
+app.get('/admin', requireAdmin, (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
+
+// API Routes for Admin Panel (DISABLED for Vercel - using mock data)
+// app.get('/api/admin/users', requireAdmin, (req, res) => {
+//     try {
+//         const users = JSON.parse(fs.readFileSync(USERS_DATA_FILE, 'utf8'));
+//         res.json(users);
+//     } catch (error) {
+//         res.status(500).json({ error: 'Failed to load users' });
+//     }
+// });
+
+// Mock response for disabled route
+app.get('/api/admin/users', requireAdmin, (req, res) => {
+    res.json([
+        { id: '1', name: 'Demo User', email: 'demo@example.com', status: 'active', createdAt: new Date().toISOString() }
+    ]);
+});
+
+// app.post('/api/admin/users', requireAdmin, (req, res) => {
+//     try {
+//         const users = JSON.parse(fs.readFileSync(USERS_DATA_FILE, 'utf8'));
+//         const newUser = {
+//             id: Date.now().toString(),
+//             ...req.body,
+//             createdAt: new Date().toISOString(),
+//             status: 'active'
+//         };
+//         users.push(newUser);
+//         fs.writeFileSync(USERS_DATA_FILE, JSON.stringify(users, null, 2));
+//         res.json(newUser);
+//     } catch (error) {
+//         res.status(500).json({ error: 'Failed to add user' });
+//     }
+// });
+
+// Mock response for disabled route
+app.post('/api/admin/users', requireAdmin, (req, res) => {
+    res.status(503).json({ error: 'User management disabled on Vercel. Use local deployment.' });
+});
+
+// app.put('/api/admin/users/:id', requireAdmin, (req, res) => {
+//     try {
+//         const users = JSON.parse(fs.readFileSync(USERS_DATA_FILE, 'utf8'));
+//         const userIndex = users.findIndex(u => u.id === req.params.id);
+//         if (userIndex === -1) {
+//             return res.status(404).json({ error: 'User not found' });
+//         }
+//         users[userIndex] = { ...users[userIndex], ...req.body, updatedAt: new Date().toISOString() };
+//         fs.writeFileSync(USERS_DATA_FILE, JSON.stringify(users, null, 2));
+//         res.json(users[userIndex]);
+//     } catch (error) {
+//         res.status(500).json({ error: 'Failed to update user' });
+//     }
+// });
+
+// Mock response for disabled route
+app.put('/api/admin/users/:id', requireAdmin, (req, res) => {
+    res.status(503).json({ error: 'User management disabled on Vercel. Use local deployment.' });
+});
+
+// app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
+//     try {
+//         const users = JSON.parse(fs.readFileSync(USERS_DATA_FILE, 'utf8'));
+//         const filteredUsers = users.filter(u => u.id !== req.params.id);
+//         fs.writeFileSync(USERS_DATA_FILE, JSON.stringify(filteredUsers, null, 2));
+//         res.json({ success: true });
+//     } catch (error) {
+//         res.status(500).json({ error: 'Failed to delete user' });
+//     }
+// });
+
+// Mock response for disabled route
+app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
+    res.status(503).json({ error: 'User management disabled on Vercel. Use local deployment.' });
+});
+
+// Mock Google auth endpoint (DISABLED for Vercel)
+// app.post('/auth/google', (req, res) => {
+//     // In a real implementation, this would handle Google OAuth
+//     const mockUser = {
+//         id: Date.now().toString(),
+//         name: 'Demo User',
+//         email: 'demo@gmail.com',
+//         loginTime: new Date().toISOString()
+//     };
+
+//     // Save to users data
+//     try {
+//         const users = JSON.parse(fs.readFileSync(USERS_DATA_FILE, 'utf8'));
+//         const existingUser = users.find(u => u.email === mockUser.email);
+//         if (!existingUser) {
+//             users.push(mockUser);
+//             fs.writeFileSync(USERS_DATA_FILE, JSON.stringify(users, null, 2));
+//         }
+//     } catch (error) {
+//         console.error('Error saving user:', error);
+//     }
+
+//     res.json({ success: true, user: mockUser });
+// });
+
+// Mock response for disabled route
+app.post('/auth/google', (req, res) => {
+    res.status(503).json({ error: 'Authentication disabled on Vercel. Use local deployment.' });
+});
+
+app.listen(port, () => {
+    console.log(`PDF Tools server running at http://localhost:${port}`);
+});
